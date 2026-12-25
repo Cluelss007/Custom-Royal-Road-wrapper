@@ -1,0 +1,18 @@
+/* Applied at document_start to eliminate flash of original Royal Road UI before mount */
+html.rr-hud-pending {
+  background: #141415 !important;
+  background-color: #141415 !important;
+  background-image: none !important;
+}
+
+html.rr-hud-pending body {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  background: #141415 !important;
+  background-image: none !important;
+}
+
+html.rr-hud-active body {
+  opacity: 1 !important;
+  visibility: visible !important;
+}

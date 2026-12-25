@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Royal Road HUD Reader</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <div class="popup-root">
+    <header class="popup-header">
+      <div>
+        <div class="popup-title">RR SYSTEM READER</div>
+        <div class="popup-sub">Deep OLED HUD</div>
+      </div>
+      <label class="toggle-wrap" title="Enable or disable the custom HUD on Royal Road">
+        <input id="enabledToggle" type="checkbox" />
+        <span>Active</span>
+      </label>
+    </header>
+
+    <section id="lastReadCard" class="popup-card">
+      <div class="card-label">Continue Reading</div>
+      <div id="lastReadTitle" class="story-title">No recent chapter yet</div>
+      <div id="lastReadChapter" class="chapter-sub">Open any Royal Road chapter to track progress</div>
+      <button id="resumeBtn" type="button" class="btn-gold hidden">Resume Chapter →</button>
+    </section>
+
+    <section class="popup-card">
+      <div class="card-label">Active Profile Slot</div>
+      <div id="profileList" class="profile-grid"></div>
+    </section>
+
+    <nav class="quick-links">
+      <button id="openFollowsBtn" type="button" class="btn-dark">Follows</button>
+      <button id="openFavoritesBtn" type="button" class="btn-dark">★ Favorites</button>
+      <button id="openReadLaterBtn" type="button" class="btn-dark">Read Later</button>
+    </nav>
+  </div>
+
+  <script src="../src/storage.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

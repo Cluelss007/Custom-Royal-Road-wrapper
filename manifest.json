@@ -1,0 +1,60 @@
+{
+  "manifest_version": 3,
+  "name": "Royal Road HUD Reader",
+  "version": "1.0.0",
+  "description": "Deep OLED LitRPG System HUD UI for Royal Road: distraction-free reader, custom profile slots, skill-color preservation, and cleaner Follows & Fiction pages.",
+  "permissions": [
+    "storage"
+  ],
+  "host_permissions": [
+    "https://www.royalroad.com/*",
+    "https://royalroad.com/*"
+  ],
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_popup": "popup/popup.html",
+    "default_title": "Royal Road HUD Reader",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.royalroad.com/*",
+        "https://royalroad.com/*"
+      ],
+      "css": [
+        "styles/rr-early.css"
+      ],
+      "js": [
+        "src/early-hide.js"
+      ],
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://www.royalroad.com/*",
+        "https://royalroad.com/*"
+      ],
+      "css": [
+        "styles/rr-hud.css"
+      ],
+      "js": [
+        "src/color-engine.js",
+        "src/storage.js",
+        "src/parsers.js",
+        "src/views/reader-view.js",
+        "src/views/follows-view.js",
+        "src/views/fiction-view.js",
+        "src/content.js"
+      ],
+      "run_at": "document_end"
+    }
+  ]
+}

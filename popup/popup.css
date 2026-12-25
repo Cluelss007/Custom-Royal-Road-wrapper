@@ -1,0 +1,149 @@
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  width: 310px;
+  background-color: #141415;
+  color: #d6d6d6;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 12.5px;
+}
+
+.popup-root {
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  border: 1px solid rgba(212, 170, 82, 0.35);
+}
+
+.popup-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.popup-title {
+  color: #d4aa52;
+  font-weight: 700;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+}
+
+.popup-sub {
+  color: #8b95a7;
+  font-size: 11px;
+}
+
+.toggle-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.toggle-wrap input {
+  accent-color: #c59b48;
+  cursor: pointer;
+}
+
+.popup-card {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background-color: #1b1b1e;
+  border: 1px solid #2c2c31;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.card-label {
+  color: #8b95a7;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.story-title {
+  font-weight: 600;
+  color: #eef1f6;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.chapter-sub {
+  color: #8b95a7;
+  font-size: 11.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.btn-gold {
+  margin-top: 4px;
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: 7px;
+  border: none;
+  background-color: #c59b48;
+  color: #090a0d;
+  font-weight: 600;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.btn-gold:hover {
+  background-color: #d6ad5a;
+}
+
+.profile-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.profile-pill {
+  padding: 4px 9px;
+  border-radius: 6px;
+  border: 1px solid #252c3b;
+  background-color: #07090d;
+  color: #d4d8e0;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.profile-pill.is-active {
+  border-color: rgba(212, 170, 82, 0.65);
+  background-color: rgba(212, 170, 82, 0.14);
+  color: #e8c97e;
+  font-weight: 600;
+}
+
+.quick-links {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.btn-dark {
+  padding: 6px 4px;
+  border-radius: 7px;
+  border: 1px solid #252c3b;
+  background-color: #10141c;
+  color: #e6e9f0;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.btn-dark:hover {
+  background-color: #171d29;
+  border-color: rgba(212, 170, 82, 0.5);
+}
+
+.hidden {
+  display: none !important;
+}
