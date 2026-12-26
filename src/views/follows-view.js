@@ -266,7 +266,11 @@
                   ${escapeHtml(s.title)}
                 </a>
                 <div style="font-size:13px;color:var(--rr-muted);">
-                  ${s.author ? `by <span style="color:#d6d6d6;">${escapeHtml(s.author)}</span> • ` : ""}${s.updatedText ? `Updated ${escapeHtml(s.updatedText)}` : "Followed"}
+                  ${s.author
+                    ? `by ${s.authorUrl
+                      ? `<a class="rr-inline-chap-link" href="${escapeHtml(s.authorUrl)}" style="color:#d6d6d6;">${escapeHtml(s.author)}</a>`
+                      : `<span style="color:#d6d6d6;">${escapeHtml(s.author)}</span>`} • `
+                    : ""}${s.updatedText ? `Updated ${escapeHtml(s.updatedText)}` : "Followed"}
                 </div>
                 ${!isPlanToRead && s.lastReadLabel && s.lastReadLabel !== "Open" ? `
                   <div style="font-size:12.5px;color:var(--rr-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">

@@ -159,7 +159,14 @@
         document.documentElement.classList.add("rr-awaiting-recos");
       }
       RRFictionView.render(root, data, state, disableHud);
-      schedulePruneNativeDom([data.nativeFollowBtn, data.nativeFavoriteBtn, data.nativeReadLaterBtn], true);
+      schedulePruneNativeDom([
+        data.nativeFollowBtn,
+        data.nativeFavoriteBtn,
+        data.nativeReadLaterBtn,
+        data.nativeRateBtn,
+        data.nativeRateForm,
+        ...(data.nativeRatingInputs || [])
+      ], true);
     }
   }
 

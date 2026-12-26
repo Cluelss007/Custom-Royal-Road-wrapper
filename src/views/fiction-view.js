@@ -56,7 +56,27 @@
               <div>
                 <h1 style="margin:0;font-size:30px;font-weight:800;line-height:1.18;color:#eef1f6;">${escapeHtml(data.title)}</h1>
                 <div style="font-size:15.5px;color:var(--rr-muted);margin-top:6px;">
-                  by <strong style="color:#e6e9f0;">${escapeHtml(data.author)}</strong> • ${escapeHtml(data.statusBadge)} • ${data.chapters.length} Chapters
+                  by ${data.authorUrl
+                    ? `<a class="rr-inline-chap-link" href="${escapeHtml(data.authorUrl)}" style="font-weight:700;color:#e6e9f0;">${escapeHtml(data.author)}</a>`
+                    : `<strong style="color:#e6e9f0;">${escapeHtml(data.author)}</strong>`} • ${escapeHtml(data.statusBadge)} • ${data.chapters.length} Chapters
+                </div>
+                <div class="rr-rating-bar" style="margin-top:8px;">
+                  <div id="rr-rate-stars" class="rr-rate-stars" role="radiogroup" aria-label="Rate this fiction">
+                    ${[1, 2, 3, 4, 5].map((n) => `
+                      <button type="button" class="rr-rate-star" data-star="${n}" aria-label="Rate ${n} stars">
+                        <span class="rr-rate-star-base" aria-hidden="true">
+                          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.2l2.92 5.92 6.53.95-4.72 4.6 1.11 6.5L12 17.1l-5.84 3.07 1.11-6.5L2.55 9.07l6.53-.95L12 2.2z"/></svg>
+                        </span>
+                        <span class="rr-rate-star-fill" aria-hidden="true">
+                          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.2l2.92 5.92 6.53.95-4.72 4.6 1.11 6.5L12 17.1l-5.84 3.07 1.11-6.5L2.55 9.07l6.53-.95L12 2.2z"/></svg>
+                        </span>
+                      </button>
+                    `).join("")}
+                  </div>
+                  <span id="rr-rate-status" class="rr-rate-status">Rate this novel</span>
+                  ${data.stats.ratings && data.stats.ratings !== "—"
+                    ? `<span style="font-size:12.5px;color:var(--rr-muted);">(${escapeHtml(data.stats.ratings)} ratings)</span>`
+                    : ""}
                 </div>
               </div>
               <div style="display:flex;gap:8px;align-items:center;">
@@ -366,6 +386,137 @@
       const hidden = warnBody.classList.toggle("rr-hidden");
       warnBtn.setAttribute("aria-expanded", String(!hidden));
       if (warnChevron) warnChevron.innerHTML = hidden ? "&#9662;" : "&#9652;";
+    });
+
+    // Interactive Star Rating (half-star precision, hooked to Royal Road's native rating controls)
+    const rateStarsWrap = root.querySelector("#rr-rate-stars");
+    const rateStatusEl = root.querySelector("#rr-rate-status");
+    const starBtns = Array.from(root.querySelectorAll("#rr-rate-stars .rr-rate-star"));
+    const storedRating = Number(state?.userRatingsByFiction?.[data.id] || 0);
+    let currentUserRating = Number(data.userRating || storedRating || 0);
+
+    function renderRateStars(val, isPreview = false) {
+      starBtns.forEach((btn, idx) => {
+        const starNum = idx + 1;
+        const pct = Math.max(0, Math.min(100, (val - (starNum - 1)) * 100));
+        const fill = btn.querySelector(".rr-rate-star-fill");
+        if (fill) fill.style.width = `${pct}%`;
+      });
+      if (rateStatusEl) {
+        if (val > 0) {
+          const display = Number.isInteger(val) ? val.toFixed(1) : String(val);
+          rateStatusEl.textContent = isPreview ? `Rate ${display} ★` : `Your rating: ${display} ★`;
+          rateStatusEl.classList.toggle("is-rated", !isPreview);
+        } else {
+          rateStatusEl.textContent = "Rate this novel";
+          rateStatusEl.classList.remove("is-rated");
+        }
+      }
+    }
+
+    function applyNativeRating(targetVal, scopeDoc = document) {
+      const fresh = RRParsers.findNativeRatingControls(scopeDoc);
+      const inputs = (data.nativeRatingInputs || []).filter((el) => el && el.isConnected);
+      const pool = inputs.length > 0 ? inputs : fresh.nativeRatingInputs;
+      const form = (data.nativeRateForm && data.nativeRateForm.isConnected) ? data.nativeRateForm : fresh.nativeRateForm;
+
+      // 1. Radio / range inputs inside native rating form or page
+      const radioMatch = pool.find((el) => {
+        if ((el.tagName || "").toUpperCase() !== "INPUT") return false;
+        const t = String(el.getAttribute?.("type") || el.type || "").toLowerCase();
+        if (t !== "radio") return false;
+        const v = parseFloat(el.value || el.getAttribute?.("value") || "");
+        return Number.isFinite(v) && Math.abs(v - targetVal) < 0.01;
+      });
+      if (radioMatch) {
+        radioMatch.checked = true;
+        radioMatch.dispatchEvent(new Event("input", { bubbles: true }));
+        radioMatch.dispatchEvent(new Event("change", { bubbles: true }));
+        radioMatch.click();
+        const submitBtn = form?.querySelector("button[type='submit'], input[type='submit']");
+        if (submitBtn) submitBtn.click();
+        else if (typeof form?.requestSubmit === "function") form.requestSubmit();
+        return true;
+      }
+
+      const rangeInput = pool.find((el) => String(el.type || el.getAttribute?.("type") || "").toLowerCase() === "range");
+      if (rangeInput) {
+        rangeInput.value = String(targetVal);
+        rangeInput.dispatchEvent(new Event("input", { bubbles: true }));
+        rangeInput.dispatchEvent(new Event("change", { bubbles: true }));
+        const submitBtn = form?.querySelector("button[type='submit'], input[type='submit']");
+        if (submitBtn) submitBtn.click();
+        else if (typeof form?.requestSubmit === "function") form.requestSubmit();
+        return true;
+      }
+
+      // 2. Clickable star elements carrying data-value / data-rating
+      const starMatch = pool.find((el) => {
+        const v = parseFloat(el.getAttribute?.("data-value") || el.getAttribute?.("data-rating") || "");
+        return Number.isFinite(v) && Math.abs(v - targetVal) < 0.01;
+      });
+      if (starMatch) {
+        starMatch.click();
+        return true;
+      }
+
+      return false;
+    }
+
+    function getStarValueFromPointer(btn, clientX) {
+      const n = Number(btn.dataset.star || 1);
+      const rect = btn.getBoundingClientRect();
+      if (rect.width > 0 && clientX - rect.left < rect.width / 2) {
+        return Math.max(0.5, n - 0.5);
+      }
+      return n;
+    }
+
+    renderRateStars(currentUserRating);
+
+    starBtns.forEach((btn) => {
+      btn.addEventListener("mousemove", (e) => {
+        renderRateStars(getStarValueFromPointer(btn, e.clientX), true);
+      });
+      btn.addEventListener("focus", () => {
+        renderRateStars(Number(btn.dataset.star || 1), true);
+      });
+      btn.addEventListener("click", async (e) => {
+        const chosen = getStarValueFromPointer(btn, e.clientX);
+        currentUserRating = chosen;
+        renderRateStars(chosen, false);
+
+        const nextRatings = { ...(state.userRatingsByFiction || {}), [data.id]: chosen };
+        state.userRatingsByFiction = nextRatings;
+        await RRStorage.setState({ userRatingsByFiction: nextRatings });
+
+        const applied = applyNativeRating(chosen);
+        if (!applied) {
+          const rateTrigger = (data.nativeRateBtn && data.nativeRateBtn.isConnected)
+            ? data.nativeRateBtn
+            : RRParsers.findNativeRatingControls(document).nativeRateBtn;
+          if (rateTrigger) {
+            rateTrigger.click();
+            window.setTimeout(() => {
+              const appliedAfterOpen = applyNativeRating(chosen);
+              if (!appliedAfterOpen && rateStatusEl) {
+                const display = Number.isInteger(chosen) ? chosen.toFixed(1) : String(chosen);
+                rateStatusEl.textContent = `Saved ${display} ★ — finish rating in Royal Road dialog`;
+              }
+            }, 150);
+          } else if (rateStatusEl) {
+            const display = Number.isInteger(chosen) ? chosen.toFixed(1) : String(chosen);
+            rateStatusEl.textContent = `Saved ${display} ★ locally (use Original UI to submit on RR)`;
+          }
+        }
+      });
+    });
+
+    rateStarsWrap?.addEventListener("mouseleave", () => renderRateStars(currentUserRating, false));
+    rateStarsWrap?.addEventListener("focusout", (e) => {
+      if (!rateStarsWrap.contains(e.relatedTarget)) {
+        renderRateStars(currentUserRating, false);
+      }
     });
 
     // Native action proxies with distinct active/inactive visuals

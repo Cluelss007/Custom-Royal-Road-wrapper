@@ -65,7 +65,8 @@
     lastRead: null,
     lastReadByFiction: {},
     rrLastReadByFiction: {},
-    readProgress: {}
+    readProgress: {},
+    userRatingsByFiction: {}
   };
 
   function cloneDefaults() {

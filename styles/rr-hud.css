@@ -277,6 +277,77 @@ html.rr-awaiting-recos body.rr-hud-active > *:not(#rr-hud-root) {
   background-color: #142a4a;
 }
 
+/* Interactive Fiction Overview Star Rating */
+.rr-rating-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.rr-rate-stars {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.rr-rate-star {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  color: #343d4f;
+  transition: transform 0.1s ease;
+}
+
+.rr-rate-star:hover {
+  transform: scale(1.12);
+}
+
+.rr-rate-star-base,
+.rr-rate-star-fill {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  pointer-events: none;
+}
+
+.rr-rate-star-base {
+  color: #343d4f;
+}
+
+.rr-rate-star-fill {
+  overflow: hidden;
+  width: 0%;
+  color: #e8c05f;
+}
+
+.rr-rate-star svg {
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+}
+
+.rr-rate-status {
+  font-size: 13px;
+  color: var(--rr-muted);
+}
+
+.rr-rate-status.is-rated {
+  color: #e8c97e;
+  font-weight: 600;
+}
+
 .rr-gold-pill {
   display: inline-flex;
   align-items: center;

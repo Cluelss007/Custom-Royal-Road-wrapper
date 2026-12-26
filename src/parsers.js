@@ -77,6 +77,26 @@
     }
   };
 
+  RRParsers.toAuthorFavoritesUrl = function toAuthorFavoritesUrl(rawHref) {
+    if (!rawHref) return "";
+    const resolved = String(rawHref).trim();
+    try {
+      const base = (typeof window !== "undefined" && window.location?.href) ? window.location.href : "https://www.royalroad.com/";
+      const u = new URL(resolved, base);
+      const profMatch = /^\/profile\/(\d+)/i.exec(u.pathname);
+      if (profMatch) {
+        u.pathname = `/profile/${profMatch[1]}/favorites`;
+        u.search = "";
+        u.hash = "";
+        return u.href;
+      }
+      return u.href;
+    } catch (_) {
+      const m = /(\/profile\/\d+)/i.exec(resolved);
+      return m ? `${m[1]}/favorites` : resolved;
+    }
+  };
+
   RRParsers.parseChapterPage = function parseChapterPage(doc = document) {
     const fictionId = RRParsers.extractFictionId(window.location.pathname);
 
@@ -355,7 +375,11 @@
         item.querySelector("a[href*='/profile/']") ||
         item.querySelector("a[href*='/user/']") ||
         item.querySelector(".author");
+      const authorLinkEl = authorEl?.getAttribute?.("href")
+        ? authorEl
+        : authorEl?.querySelector?.("a[href*='/profile/'], a[href*='/user/']");
       const author = authorEl?.textContent?.trim().replace(/^by\s+/i, "") || "";
+      const authorUrl = RRParsers.toAuthorFavoritesUrl(resolveHref(authorLinkEl?.getAttribute?.("href")));
 
       const coverEl = item.querySelector("img");
       const rawCover = coverEl?.getAttribute("src") || coverEl?.getAttribute("data-src") || coverEl?.src || "";
@@ -456,6 +480,7 @@
         title,
         url,
         author,
+        authorUrl,
         coverUrl,
         latestChapter,
         latestUrl,
@@ -946,6 +971,56 @@
     return { nativeFollowBtn, nativeFavoriteBtn, nativeReadLaterBtn };
   };
 
+  RRParsers.findNativeRatingControls = function findNativeRatingControls(doc = document) {
+    const excludedSel = "#rr-hud-root, .reviews-container, #reviews, .comments, #comments, #similar-fictions, .similar-fictions, .description, header, nav, footer";
+    const filterValid = (list) => Array.from(list || []).filter((el) => el && !el.closest?.(excludedSel));
+
+    const nativeRateForm = filterValid(
+      doc.querySelectorAll?.("form[action*='rate' i], form[action*='rating' i], form[id*='rate' i], form[id*='rating' i]")
+    )[0] || null;
+
+    const btnScope = filterValid(
+      doc.querySelectorAll?.(".fic-header button, .fic-header a, .fic-buttons button, .fic-buttons a, .fiction-info button, .fiction-info a.btn, button, a.btn")
+    );
+    const nativeRateBtn = btnScope.find((el) => {
+      const txt = String(el.textContent || el.value || el.getAttribute?.("aria-label") || el.getAttribute?.("title") || "").replace(/\s+/g, " ").trim();
+      if (/^ratings?$/i.test(txt)) return false;
+      return /\brate\s*(?:it|this|now)?\b/i.test(txt) || /\b(?:change|update|edit)\s+rating\b/i.test(txt);
+    }) || null;
+
+    const inputScope = filterValid(
+      (nativeRateForm || doc).querySelectorAll?.(
+        "input[type='radio'][name*='rating' i], input[type='radio'][name*='score' i], input[type='range'][name*='rating' i], [data-user-rating], [data-rating][role='button'], [data-value].star, .rating-star[data-value], .star-rating [data-rating]"
+      )
+    );
+
+    let userRating = 0;
+    for (const inp of inputScope) {
+      const attrRating = parseFloat(inp.getAttribute?.("data-user-rating") || "");
+      if (Number.isFinite(attrRating) && attrRating > 0 && attrRating <= 5) {
+        userRating = attrRating;
+        break;
+      }
+      if ((inp.tagName || "").toUpperCase() === "INPUT") {
+        const type = String(inp.getAttribute?.("type") || inp.type || "").toLowerCase();
+        if ((type === "radio" && inp.checked) || type === "range") {
+          const val = parseFloat(inp.value || inp.getAttribute?.("value") || "");
+          if (Number.isFinite(val) && val > 0 && val <= 5) {
+            userRating = val;
+            break;
+          }
+        }
+      }
+    }
+
+    return {
+      nativeRateForm,
+      nativeRateBtn,
+      nativeRatingInputs: inputScope,
+      userRating
+    };
+  };
+
   RRParsers.detectNativeActionState = function detectNativeActionState(el, activeTextRe) {
     if (!el) return false;
     const text = String(el.textContent || "").replace(/\s+/g, " ").trim();
@@ -1362,14 +1437,21 @@
       doc.querySelector(".fic-header a[href*='/profile/']") ||
       doc.querySelector(".fic-header a[href*='/user/']") ||
       doc.querySelector(".fic-title a[href*='/profile/']") ||
+      doc.querySelector(".fic-title a[href*='/user/']") ||
+      doc.querySelector(".fiction-info a[href*='/profile/']") ||
       doc.querySelector("[property='books:author']") ||
-      doc.querySelector("a[href*='/profile/']:not(header a):not(nav a)");
+      doc.querySelector("a[href*='/profile/']:not(header a):not(nav a):not(.reviews-container a):not(.review a):not(#similar-fictions a)");
+    const authorLinkEl =
+      (authorEl?.getAttribute?.("href") ? authorEl : authorEl?.querySelector?.("a[href*='/profile/'], a[href*='/user/']")) ||
+      doc.querySelector(".fic-header a[href*='/profile/'], .fic-header a[href*='/user/'], .fic-title a[href*='/profile/'], .fic-title a[href*='/user/']");
     const author =
       authorEl?.textContent?.trim() ||
       authorEl?.getAttribute("content")?.trim() ||
       jsonLd?.author?.name ||
       doc.querySelector("meta[name='author']")?.getAttribute("content")?.trim() ||
       "Unknown";
+    const rawAuthorHref = authorLinkEl?.getAttribute?.("href") || authorLinkEl?.href || jsonLd?.author?.url || "";
+    const authorUrl = RRParsers.toAuthorFavoritesUrl(rawAuthorHref);
 
     const coverUrl =
       doc.querySelector(".fic-header img, .cover-art-container img")?.src ||
@@ -1569,6 +1651,9 @@
       /\bin\s*read\s*later\b|\badded\b|\bqueued?\b|\bsaved\b|\bremove\b|\bunqueue\b/i
     );
 
+    // Native rating controls (stars / "Rate it!" / rating form)
+    const { nativeRateForm, nativeRateBtn, nativeRatingInputs, userRating } = RRParsers.findNativeRatingControls(doc);
+
     // Reviews (deduplicate nested review containers such as #review-123 > .review and repeated responsive blocks)
     const rawReviewEls = Array.from(
       doc.querySelectorAll(".reviews-container .review, div[id^='review-'], .review-item, .review")
@@ -1624,6 +1709,7 @@
       id,
       title,
       author,
+      authorUrl,
       coverUrl,
       statusBadge,
       tags,
@@ -1640,6 +1726,10 @@
       nativeFollowBtn,
       nativeFavoriteBtn,
       nativeReadLaterBtn,
+      nativeRateForm,
+      nativeRateBtn,
+      nativeRatingInputs,
+      userRating,
       reviews,
       othersLiked
     };
