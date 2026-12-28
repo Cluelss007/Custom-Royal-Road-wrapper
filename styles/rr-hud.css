@@ -666,6 +666,20 @@ html.rr-awaiting-recos body.rr-hud-active > *:not(#rr-hud-root) {
   border-top: 1px solid color-mix(in srgb, currentColor 12%, transparent);
 }
 
+.rr-author-note-body a,
+.rr-author-note-body a:link {
+  color: #60a5fa !important;
+  text-decoration: underline !important;
+}
+
+.rr-author-note-body a:hover {
+  color: #93c5fd !important;
+}
+
+.rr-author-note-body a:visited {
+  color: #a78bfa !important;
+}
+
 .rr-author-note-body.is-collapsed {
   display: none !important;
 }
@@ -846,12 +860,15 @@ html.rr-awaiting-recos body.rr-hud-active > *:not(#rr-hud-root) {
 }
 
 .rr-tag-chip {
+  display: inline-flex;
+  align-items: center;
   padding: 3px 10px;
   border-radius: 999px;
   border: 1px solid #232a38;
   background-color: #07090d;
   color: var(--rr-muted);
   font-size: 12.5px;
+  text-decoration: none;
   cursor: pointer;
 }
 

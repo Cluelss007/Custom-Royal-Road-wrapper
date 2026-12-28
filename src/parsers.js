@@ -97,6 +97,40 @@
     }
   };
 
+  RRParsers.computeChaptersLeft = function computeChaptersLeft(chapterIds, currentChapterId, nextChapterId = null, prevChapterId = null) {
+    if (!Array.isArray(chapterIds) || chapterIds.length === 0 || !currentChapterId) return null;
+    const target = String(currentChapterId);
+    const ids = chapterIds.map((id) => String(id)).filter(Boolean);
+    const idx = ids.indexOf(target);
+    if (idx < 0) return null;
+
+    // 1. Most reliable: compare adjacent entries against the chapter's actual Next/Prev links
+    if (nextChapterId) {
+      const nextStr = String(nextChapterId);
+      if (ids[idx + 1] === nextStr) return Math.max(0, ids.length - 1 - idx);
+      if (ids[idx - 1] === nextStr) return idx;
+    }
+    if (prevChapterId) {
+      const prevStr = String(prevChapterId);
+      if (ids[idx - 1] === prevStr) return Math.max(0, ids.length - 1 - idx);
+      if (ids[idx + 1] === prevStr) return idx;
+    }
+
+    // 2. Majority trend across adjacent chapter IDs (immune to single re-uploaded prologue/epilogue ID)
+    let asc = 0;
+    let desc = 0;
+    for (let i = 1; i < ids.length; i++) {
+      const a = Number(ids[i - 1]);
+      const b = Number(ids[i]);
+      if (Number.isFinite(a) && Number.isFinite(b) && a > 0 && b > 0 && a !== b) {
+        if (b > a) asc++;
+        else desc++;
+      }
+    }
+    const isOldestFirst = asc >= desc;
+    return isOldestFirst ? Math.max(0, ids.length - 1 - idx) : idx;
+  };
+
   RRParsers.parseChapterPage = function parseChapterPage(doc = document) {
     const fictionId = RRParsers.extractFictionId(window.location.pathname);
 
@@ -149,17 +183,53 @@
       doc.querySelector(".chapter-inner.chapter-content") ||
       doc.querySelector(".chapter-content");
 
-    const notePortlets = Array.from(doc.querySelectorAll(".author-note-portlet"));
+    // Extract Author's Notes across both classic (.author-note-portlet) and modern (.author-note / heading) layouts
+    const rawNoteContainers = Array.from(
+      doc.querySelectorAll(".author-note-portlet, .author-note, [data-author-note]")
+    ).filter((el) => !el.closest?.("#rr-hud-root, .comments, #comments"));
+
+    if (rawNoteContainers.length === 0) {
+      Array.from(doc.querySelectorAll("div, section, aside, h2, h3, h4, h5")).forEach((el) => {
+        if (el.closest?.("#rr-hud-root, .comments, #comments, .chapter-content, .chapter-inner")) return;
+        const txt = String(el.textContent || "").replace(/\s+/g, " ").trim();
+        if (txt.length > 0 && txt.length < 80 && /^(?:a\s+note\s+from|author'?s?(?:\s+post-chapter)?\s+note)\b/i.test(txt)) {
+          const box = el.closest?.(".portlet, section, aside, .card, .panel") || el.parentElement;
+          if (box && box !== doc.body && !box.querySelector?.(".chapter-content")) {
+            rawNoteContainers.push(box);
+          }
+        }
+      });
+    }
+
+    const noteSet = new Set(rawNoteContainers);
+    const notePortlets = rawNoteContainers.filter((el) => {
+      let cur = el.parentElement;
+      while (cur) {
+        if (noteSet.has(cur)) return false;
+        cur = cur.parentElement;
+      }
+      return true;
+    });
+
     const preNotes = [];
     const postNotes = [];
     notePortlets.forEach((portlet) => {
-      const noteBody = portlet.querySelector(".author-note") || portlet.querySelector(".portlet-body") || portlet;
-      const html = noteBody.innerHTML?.trim();
+      const noteBody = portlet.querySelector?.(".author-note") || portlet.querySelector?.(".portlet-body") || portlet;
+      const html = noteBody?.innerHTML?.trim();
       if (!html) return;
-      if (contentEl && (portlet.compareDocumentPosition(contentEl) & Node.DOCUMENT_POSITION_FOLLOWING)) {
-        preNotes.push(html);
+      if (contentEl && portlet.compareDocumentPosition) {
+        const pos = portlet.compareDocumentPosition(contentEl);
+        if (pos & Node.DOCUMENT_POSITION_FOLLOWING) {
+          preNotes.push(html);
+        } else {
+          postNotes.push(html);
+        }
       } else {
-        postNotes.push(html);
+        preNotes.push(html);
+      }
+      // If a standalone author note lived inside contentEl, remove it so it only renders in the dropdown
+      if (contentEl && contentEl !== portlet && contentEl.contains?.(portlet)) {
+        portlet.remove?.();
       }
     });
 
@@ -195,11 +265,45 @@
       setProgressPrompt = rawPrompt || "You seem to have skipped some chapters! Move your Reading Progress to this chapter?";
     }
 
+    // Chapters left from the single native "Select a chapter..." dropdown containing this chapter
+    const chapMatch = /\/chapter\/(\d+)/i.exec(window.location.pathname || "");
+    const chapterId = chapMatch ? chapMatch[1] : null;
+    const nextChapId = (/\/chapter\/(\d+)/i.exec(nextUrl || "") || [])[1] || null;
+    const prevChapId = (/\/chapter\/(\d+)/i.exec(prevUrl || "") || [])[1] || null;
+    let chaptersLeft = null;
+    let totalChapters = null;
+    if (chapterId) {
+      const selects = Array.from(doc.querySelectorAll?.("select") || []);
+      const chapSelect = selects.find((sel) =>
+        Array.from(sel.querySelectorAll?.("option[value*='/chapter/'], option[data-url*='/chapter/']") || [])
+          .some((opt) => (opt.getAttribute?.("value") || opt.getAttribute?.("data-url") || "").includes(`/chapter/${chapterId}`))
+      );
+      if (chapSelect) {
+        const seenOptIds = new Set();
+        const optIds = [];
+        Array.from(chapSelect.querySelectorAll?.("option[value*='/chapter/'], option[data-url*='/chapter/']") || []).forEach((opt) => {
+          const raw = opt.getAttribute?.("value") || opt.getAttribute?.("data-url") || "";
+          const m = /\/chapter\/(\d+)/i.exec(raw);
+          if (m && !seenOptIds.has(m[1])) {
+            seenOptIds.add(m[1]);
+            optIds.push(m[1]);
+          }
+        });
+        if (optIds.length > 0) {
+          totalChapters = optIds.length;
+          chaptersLeft = RRParsers.computeChaptersLeft(optIds, chapterId, nextChapId, prevChapId);
+        }
+      }
+    }
+
     return {
       siteLogoUrl: RRParsers.extractSiteLogoUrl(doc),
       fictionId,
       fictionTitle,
       fictionUrl,
+      chapterId,
+      nextChapId,
+      prevChapId,
       chapterTitle,
       chapterUrl: window.location.href,
       contentEl,
@@ -209,6 +313,8 @@
       nextUrl,
       wordCount,
       readMinutes,
+      chaptersLeft,
+      totalChapters,
       setProgressBtn,
       setProgressPrompt,
       commentsEl: doc.querySelector("#comments") || doc.querySelector(".comments-container")
@@ -1462,12 +1568,26 @@
       .map((el) => el.textContent.trim())
       .find((t) => /ongoing|completed|hiatus|stub|dropped/i.test(t)) || "Ongoing";
 
-    const tags = Array.from(new Set(
-      Array.from(doc.querySelectorAll(".fiction-info .tags a, .tags a.fiction-tag, .tags a.label, a.fiction-tag, a[href*='tagsAdd=']"))
-        .filter((el) => !el.closest("header, nav, .page-header, #similar-fictions"))
-        .map((el) => el.textContent.trim())
-        .filter(Boolean)
-    ));
+    const tagLinks = [];
+    const seenTagLabels = new Set();
+    Array.from(doc.querySelectorAll(".fiction-info .tags a, .tags a.fiction-tag, .tags a.label, a.fiction-tag, a[href*='tagsAdd=']"))
+      .filter((el) => !el.closest("header, nav, .page-header, #similar-fictions"))
+      .forEach((el) => {
+        const label = String(el.textContent || "").trim();
+        if (!label || seenTagLabels.has(label.toLowerCase())) return;
+        seenTagLabels.add(label.toLowerCase());
+        const rawHref = el.getAttribute?.("href") || el.href || "";
+        let url = "";
+        if (rawHref && rawHref !== "#") {
+          try {
+            url = new URL(rawHref, window.location.href).href;
+          } catch (_) {
+            url = rawHref;
+          }
+        }
+        tagLinks.push({ label, url });
+      });
+    const tags = tagLinks.map((t) => t.label);
 
     const warnings = RRParsers.extractFictionWarnings(doc);
 
@@ -1713,6 +1833,7 @@
       coverUrl,
       statusBadge,
       tags,
+      tagLinks,
       warnings,
       aboutHtml,
       stats,

@@ -172,6 +172,7 @@
               <span>${escapeHtml(data.fictionTitle)}</span>
               <span>•</span>
               <span>~${data.readMinutes} min read (${data.wordCount.toLocaleString()} words)</span>
+              <span id="rr-chapters-left-slot"></span>
             </div>
           </div>
 
@@ -200,6 +201,74 @@
         </div>
       </main>
     `;
+
+    // Display chapters left (from fiction overview cache / fetch sorted by release date, with native dropdown fallback)
+    const chapLeftSlot = root.querySelector("#rr-chapters-left-slot");
+    function renderChaptersLeft(left, total = null) {
+      if (!chapLeftSlot || typeof left !== "number" || left < 0) return;
+      const label = left === 0
+        ? "Latest chapter"
+        : `${left.toLocaleString()} chapter${left === 1 ? "" : "s"} left`;
+      chapLeftSlot.textContent = ` • ${label}`;
+      if (typeof total === "number" && total > 0) {
+        const pos = Math.max(1, total - left);
+        chapLeftSlot.title = `Chapter ${pos.toLocaleString()} of ${total.toLocaleString()}`;
+      }
+    }
+
+    if (typeof data.chaptersLeft === "number") {
+      renderChaptersLeft(data.chaptersLeft, data.totalChapters);
+    }
+
+    if (data.fictionId && data.chapterId && data.fictionUrl) {
+      const chapCacheKey = `rr_chap_ids_v2_${data.fictionId}`;
+      let resolvedFromCache = false;
+      try {
+        const raw = window.sessionStorage.getItem(chapCacheKey);
+        if (raw) {
+          const cached = JSON.parse(raw);
+          if (cached && Date.now() - cached.ts < 600000 && Array.isArray(cached.ids)) {
+            const left = RRParsers.computeChaptersLeft(cached.ids, data.chapterId, data.nextChapId, data.prevChapId);
+            if (left !== null) {
+              renderChaptersLeft(left, cached.ids.length);
+              resolvedFromCache = true;
+            }
+          }
+        }
+      } catch (_) {}
+
+      if (!resolvedFromCache) {
+        fetch(data.fictionUrl, { credentials: "same-origin", signal: ac.signal })
+          .then((res) => (res.ok ? res.text() : ""))
+          .then((html) => {
+            if (!html || ac.signal.aborted) return;
+            const ficDoc = new DOMParser().parseFromString(html, "text/html");
+            const rows = Array.from(ficDoc.querySelectorAll("#chapters tbody tr"));
+            const parsedRows = rows.map((row, origIdx) => {
+              const a = row.querySelector("a[href*='/chapter/']");
+              const m = a ? /\/chapter\/(\d+)/i.exec(a.getAttribute("href") || "") : null;
+              if (!m) return null;
+              const dtAttr = row.querySelector("time")?.getAttribute("datetime") || "";
+              const ts = dtAttr ? Date.parse(dtAttr) : NaN;
+              return { id: m[1], ts: Number.isFinite(ts) ? ts : null, origIdx };
+            }).filter(Boolean);
+            if (parsedRows.length === 0) return;
+
+            // Sort strictly chronologically by <time datetime> when present; otherwise preserve DOM order
+            const withTimestamps = parsedRows.filter((r) => r.ts !== null).length;
+            if (withTimestamps >= parsedRows.length * 0.8) {
+              parsedRows.sort((a, b) => (a.ts ?? 0) - (b.ts ?? 0) || a.origIdx - b.origIdx);
+            }
+            const ids = parsedRows.map((r) => r.id);
+            try {
+              window.sessionStorage.setItem(chapCacheKey, JSON.stringify({ ts: Date.now(), ids }));
+            } catch (_) {}
+            const left = RRParsers.computeChaptersLeft(ids, data.chapterId, data.nextChapId, data.prevChapId);
+            if (left !== null) renderChaptersLeft(left, ids.length);
+          })
+          .catch(() => {});
+      }
+    }
 
     // Mount Reading Progress ("Set Progress") banner if present
     const progressSlot = root.querySelector("#rr-progress-banner-slot");

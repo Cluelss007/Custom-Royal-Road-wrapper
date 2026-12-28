@@ -86,7 +86,11 @@
             </div>
 
             ${data.tags.length > 0 ? `<div style="display:flex;flex-wrap:wrap;gap:8px;">
-              ${data.tags.map((t) => `<span class="rr-tag-chip" style="padding:4px 11px;font-size:13px;">${escapeHtml(t)}</span>`).join("")}
+              ${(data.tagLinks || data.tags.map((t) => ({ label: t, url: "" }))).map((t) => (
+                t.url
+                  ? `<a class="rr-tag-chip" href="${escapeHtml(t.url)}" style="padding:4px 11px;font-size:13px;">${escapeHtml(t.label)}</a>`
+                  : `<span class="rr-tag-chip" style="padding:4px 11px;font-size:13px;">${escapeHtml(t.label)}</span>`
+              )).join("")}
             </div>` : ""}
 
             <div style="display:flex;flex-direction:column;align-items:flex-start;gap:8px;">
