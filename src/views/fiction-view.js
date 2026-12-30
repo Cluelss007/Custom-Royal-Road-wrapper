@@ -540,12 +540,18 @@
     }
 
     function getLiveNativeBtn(kind, initialEl) {
-      if (initialEl && initialEl.isConnected) return initialEl;
+      if (initialEl && initialEl.isConnected && RRParsers.isNativeActionVisible(initialEl)) {
+        return initialEl;
+      }
       const fresh = RRParsers.findNativeFictionActions(document);
-      if (kind === "follow") return fresh.nativeFollowBtn;
-      if (kind === "favorite") return fresh.nativeFavoriteBtn;
-      if (kind === "readlater") return fresh.nativeReadLaterBtn;
-      return null;
+      const candidate = kind === "follow"
+        ? fresh.nativeFollowBtn
+        : kind === "favorite"
+          ? fresh.nativeFavoriteBtn
+          : kind === "readlater"
+            ? fresh.nativeReadLaterBtn
+            : null;
+      return candidate || (initialEl && initialEl.isConnected ? initialEl : null);
     }
 
     followBtn?.addEventListener("click", () => {
@@ -579,9 +585,10 @@
       applyActionVisual(readLaterBtn, readLaterState, "✓ In Read Later", "◷ Read Later");
     });
 
-    // Keep HUD buttons in sync when Royal Road updates native buttons asynchronously after AJAX
+    // Keep HUD buttons in sync when Royal Road updates, replaces, or swaps visibility of native buttons after AJAX
     const watchedActions = [
       {
+        kind: "follow",
         el: data.nativeFollowBtn,
         rx: /\bfollowing\b|\bunfollow\b|\bremove\b/i,
         onUpdate: (active) => {
@@ -590,6 +597,7 @@
         }
       },
       {
+        kind: "favorite",
         el: data.nativeFavoriteBtn,
         rx: /\bfavorited\b|\bunfavorite\b|\bremove\b/i,
         onUpdate: (active) => {
@@ -598,6 +606,7 @@
         }
       },
       {
+        kind: "readlater",
         el: data.nativeReadLaterBtn,
         rx: /\bin\s*read\s*later\b|\badded\b|\bqueued?\b|\bsaved\b|\bremove\b|\bunqueue\b/i,
         onUpdate: (active) => {
@@ -786,11 +795,21 @@
     }
 
     if (watchedActions.length > 0 && typeof MutationObserver !== "undefined") {
-      const observers = watchedActions.map(({ el, rx, onUpdate }) => {
+      const observedTargets = new Set();
+      watchedActions.forEach(({ el }) => {
+        const container = el.closest?.(".fic-buttons, .fiction-actions, form");
+        observedTargets.add(container || el);
+      });
+      const observers = Array.from(observedTargets).map((target) => {
         const obs = new MutationObserver(() => {
-          onUpdate(RRParsers.detectNativeActionState(el, rx));
+          watchedActions.forEach(({ kind, el, rx, onUpdate }) => {
+            const liveEl = getLiveNativeBtn(kind, el);
+            if (liveEl) {
+              onUpdate(RRParsers.detectNativeActionState(liveEl, rx));
+            }
+          });
         });
-        obs.observe(el, { attributes: true, childList: true, characterData: true, subtree: true });
+        obs.observe(target, { attributes: true, childList: true, characterData: true, subtree: true });
         return obs;
       });
       cleanupFns.push(() => observers.forEach((obs) => obs.disconnect()));

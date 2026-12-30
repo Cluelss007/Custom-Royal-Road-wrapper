@@ -1009,6 +1009,22 @@
     return results;
   };
 
+  RRParsers.isNativeActionVisible = function isNativeActionVisible(el) {
+    if (!el) return false;
+    if (el.hidden) return false;
+    const getAttr = (name) => (typeof el.getAttribute === "function" ? el.getAttribute(name) : null);
+    if (getAttr("aria-hidden") === "true" || getAttr("hidden") !== null) return false;
+    const cls = String(el.className || "").toLowerCase();
+    if (/\b(?:d-none|hidden|sr-only|visually-hidden)\b/.test(cls)) return false;
+    const style = String(getAttr("style") || "").toLowerCase();
+    if (/display\s*:\s*none|visibility\s*:\s*hidden/.test(style)) return false;
+    if (typeof el.closest === "function") {
+      const hiddenAnc = el.closest("[hidden], [aria-hidden='true'], .d-none, .hidden");
+      if (hiddenAnc && !hiddenAnc.closest?.("#rr-hud-root, #rr-native-actions")) return false;
+    }
+    return true;
+  };
+
   RRParsers.findNativeFictionActions = function findNativeFictionActions(doc = document) {
     const excludedAncestorSel = "#rr-hud-root, .fiction-stats, .stats-content, .tags, #chapters, .reviews-container, #reviews, .comments, #comments, #similar-fictions, .similar-fictions, header, nav, footer";
     const filterCandidates = (list) =>
@@ -1031,6 +1047,9 @@
     );
 
     const orderedScope = Array.from(new Set([...primaryScope, ...fallbackScope])).sort((a, b) => {
+      const visA = RRParsers.isNativeActionVisible(a) ? 0 : 1;
+      const visB = RRParsers.isNativeActionVisible(b) ? 0 : 1;
+      if (visA !== visB) return visA - visB;
       const score = (el) => {
         const tag = (el.tagName || "").toUpperCase();
         if (tag === "BUTTON" || tag === "INPUT") return 0;
@@ -1052,6 +1071,11 @@
       ).replace(/\s+/g, " ").trim();
     const getBtnTargetUrl = (el) =>
       String(el.getAttribute?.("href") || el.getAttribute?.("data-url") || el.getAttribute?.("formaction") || el.closest?.("form")?.getAttribute?.("action") || "");
+    const getBtnMeta = (el) =>
+      String(
+        el.getAttribute?.("id") ||
+        ""
+      ) + " " + String(el.getAttribute?.("name") || "") + " " + String(el.getAttribute?.("data-action") || "");
 
     const nativeFollowBtn = orderedScope.find((el) => {
       const lbl = getBtnLabel(el);
@@ -1070,8 +1094,10 @@
     const nativeReadLaterBtn = orderedScope.find((el) => {
       const lbl = getBtnLabel(el);
       const url = getBtnTargetUrl(el);
-      return /\b(?:read\s*later|queued?|unqueue)\b/i.test(lbl) ||
-        /\/fictions?\/readlater|togglereadlater/i.test(url);
+      const meta = getBtnMeta(el);
+      return /\b(?:read[\s-]*later|reading\s*list|queued?|unqueue)\b/i.test(lbl) ||
+        /\/fictions?\/(?:set)?read[-_]?later|toggleread[-_]?later|read[-_]?later/i.test(url) ||
+        /\bread[-_]?later\b/i.test(meta);
     }) || null;
 
     return { nativeFollowBtn, nativeFavoriteBtn, nativeReadLaterBtn };
@@ -1129,10 +1155,30 @@
 
   RRParsers.detectNativeActionState = function detectNativeActionState(el, activeTextRe) {
     if (!el) return false;
-    const text = String(el.textContent || "").replace(/\s+/g, " ").trim();
+    const getAttr = (name) => (typeof el.getAttribute === "function" ? el.getAttribute(name) : null);
+    const text = String(
+      el.textContent ||
+      el.value ||
+      getAttr("aria-label") ||
+      getAttr("title") ||
+      getAttr("data-original-title") ||
+      getAttr("data-bs-original-title") ||
+      ""
+    ).replace(/\s+/g, " ").trim();
+
+    if (
+      getAttr("aria-pressed") === "false" ||
+      getAttr("data-active") === "false" ||
+      getAttr("data-followed") === "false" ||
+      getAttr("data-favorited") === "false" ||
+      getAttr("data-read-later") === "false" ||
+      getAttr("data-state") === "inactive"
+    ) {
+      return false;
+    }
+
     if (activeTextRe && activeTextRe.test(text)) return true;
 
-    const getAttr = (name) => (typeof el.getAttribute === "function" ? el.getAttribute(name) : null);
     if (
       getAttr("aria-pressed") === "true" ||
       getAttr("data-active") === "true" ||
@@ -1143,6 +1189,9 @@
     ) {
       return true;
     }
+
+    // Don't treat an explicit "Add to ..." label as active just because it has a primary/accent button class
+    if (/^\s*\+?\s*add\s+to\b/i.test(text)) return false;
 
     const cls = String(el.className || "").toLowerCase();
     if (/\b(?:active|followed|favorited|selected|btn-primary|btn-success|btn-info|btn-warning|btn-danger|bg-green|bg-blue)\b/.test(cls)) {
